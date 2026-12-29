@@ -388,7 +388,7 @@ input[type="range"]::-moz-range-thumb {
 
 .media-kinds .btn[aria-pressed='true'] {
   background: var(--accent);
-  color: var(--accent-ink, #fff);
+  color: var(--on-accent);
 }
 
 .sr-only {
