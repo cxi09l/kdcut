@@ -448,7 +448,14 @@ export const useProjectStore = create<EditorState>((set, get) => ({
       for (const asset of imported) {
         get().addAssetToTimeline(asset.id)
       }
-      set({ statusMessage: `Imported ${imported.length} file${imported.length === 1 ? '' : 's'}` })
+      // Importing also adds each file to the timeline, and the message says so:
+      // the new clip is easy to miss in the Media Bin (#315).
+      const count = imported.length
+      set({
+        statusMessage: count === 1
+          ? 'Imported 1 file and added it to the timeline'
+          : `Imported ${count} files and added them to the timeline`,
+      })
     } catch (error) {
       for (const asset of imported) {
         URL.revokeObjectURL(asset.objectUrl)
