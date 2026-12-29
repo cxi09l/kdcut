@@ -389,6 +389,21 @@ it('allows deletion only from a selected clip button', async () => {
   expect(canDeleteFromButton({ classList: { contains: () => false }, ariaPressed: 'true' })).toBe(false)
 })
 
+it('says that an import also added the files to the timeline', async () => {
+  seedStore([], [])
+  const imported = vi.spyOn(media, 'importMediaFile').mockResolvedValue(sampleImageAsset)
+  try {
+    await useProjectStore.getState().importFiles([new File(['test'], 'photo.png', { type: 'image/png' })])
+    const state = useProjectStore.getState()
+    expect(state.statusMessage).toBe('Imported 1 file and added it to the timeline')
+    expect(state.clips).toHaveLength(1)
+    expect(state.clips[0].assetId).toBe('asset_i1')
+    expect(state.selectedClipIds).toEqual([state.clips[0].id])
+  } finally {
+    imported.mockRestore()
+  }
+})
+
 it('rejects dropped files without disturbing a busy operation', async () => {
   const { setBusyLabel, importFiles } = useProjectStore.getState()
   setBusyLabel('Exporting')
