@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { DEFAULT_BIN_VIEW, type BinKind, type BinSort, binAssets, isNarrowed, loadBinView, saveBinView } from '../lib/mediaBinView'
 import { formatDuration } from '../lib/time'
 import { useFileDrop } from '../lib/useFileDrop'
 import { useProjectStore } from '../store/projectStore'
@@ -11,6 +13,20 @@ interface MediaBinProps {
 }
 
 const KIND_NAMES = { video: 'Video', audio: 'Audio', image: 'Image' } as const
+
+const SORT_NAMES: Record<BinSort, string> = {
+  added: 'Date imported',
+  name: 'Name',
+  duration: 'Duration',
+  kind: 'Type',
+}
+
+const KIND_CHIPS: { kind: BinKind; label: string }[] = [
+  { kind: 'all', label: 'All' },
+  { kind: 'video', label: 'Video' },
+  { kind: 'audio', label: 'Audio' },
+  { kind: 'image', label: 'Images' },
+]
 
 function AssetThumb({ asset }: { asset: MediaAsset }) {
   return (
@@ -31,6 +47,14 @@ export function MediaBin({ onSampleLoaded, onClose }: MediaBinProps = {}) {
   const loadSampleProject = useProjectStore((state) => state.loadSampleProject)
   const busyLabel = useProjectStore((state) => state.busyLabel)
   const { dragging, dropHandlers } = useFileDrop()
+  // Kept in local settings, so the bin opens the way it was left.
+  const [view, setView] = useState(loadBinView)
+  const change = (next: Partial<typeof view>) => {
+    const moved = { ...view, ...next }
+    setView(moved)
+    saveBinView(moved)
+  }
+  const shown = binAssets(assets, view)
 
   return (
     <aside className={`panel media-bin ${dragging ? 'drop-active' : ''}`} {...dropHandlers}>
@@ -67,11 +91,64 @@ export function MediaBin({ onSampleLoaded, onClose }: MediaBinProps = {}) {
           Load sample project
         </button>
       </div>
+      {assets.length > 0 ? (
+        <div className="media-find">
+          <input
+            type="search"
+            className="input"
+            aria-label="Search media"
+            placeholder="Search by name"
+            value={view.query}
+            onChange={(event) => change({ query: event.target.value })}
+          />
+          <label className="media-sort">
+            <span className="sr-only">Sort media</span>
+            <select
+              className="input"
+              aria-label="Sort media"
+              value={view.sort}
+              onChange={(event) => change({ sort: event.target.value as BinSort })}
+            >
+              {(Object.keys(SORT_NAMES) as BinSort[]).map((sort) => (
+                <option key={sort} value={sort}>
+                  {SORT_NAMES[sort]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="media-kinds" role="group" aria-label="Filter by type">
+            {KIND_CHIPS.map(({ kind, label }) => (
+              <button
+                key={kind}
+                type="button"
+                className="btn btn-quiet"
+                aria-pressed={view.kind === kind}
+                onClick={() => change({ kind })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="asset-list">
         {assets.length === 0 ? (
           <p className="hint">Video, audio and images you import appear here. You can also drop files onto this panel.</p>
+        ) : shown.length === 0 ? (
+          <div className="hint">
+            <p>No media matches what you are looking for.</p>
+            {isNarrowed(view) ? (
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => change({ ...DEFAULT_BIN_VIEW, sort: view.sort })}
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
         ) : (
-          assets.map((asset) => (
+          shown.map((asset) => (
             <div className="asset-card" key={asset.id}>
               <AssetThumb asset={asset} />
               <div className="asset-info">
