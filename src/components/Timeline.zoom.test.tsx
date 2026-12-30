@@ -49,6 +49,19 @@ describe('timeline fit on viewport resize', () => {
     vi.unstubAllGlobals()
   })
 
+  it('exposes automatic fit, manual zoom and explicit fit to assistive technology', () => {
+    const fit = host.querySelector<HTMLButtonElement>('[data-testid=zoom-fit]')!
+    expect(fit.getAttribute('aria-pressed')).toBe('false')
+    resize(390)
+    expect(fit.getAttribute('aria-pressed')).toBe('true')
+    act(() => ref.current!.zoomAtPlayhead(1))
+    expect(fit.getAttribute('aria-pressed')).toBe('false')
+    act(() => fit.click())
+    expect(fit.getAttribute('aria-pressed')).toBe('true')
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid=zoom-in]')!.click())
+    expect(fit.getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('restores a fitted view after widening a phone layout', () => {
     resize(390)
     expect(zoom()).toBeCloseTo(26.6)

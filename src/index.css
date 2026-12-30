@@ -409,6 +409,7 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+.zoom-fit[aria-pressed='true'],
 .media-kinds .btn[aria-pressed='true'] {
   background: var(--accent);
   color: var(--on-accent);

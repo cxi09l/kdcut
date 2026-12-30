@@ -541,8 +541,9 @@ export function Timeline({ onShowShortcuts, ref }: { onShowShortcuts: () => void
         </button>
         <button
           type="button"
-          className="btn btn-quiet"
+          className="btn btn-quiet zoom-fit"
           data-testid="zoom-fit"
+          aria-pressed={zoomMode === 'fit'}
           onClick={fitToScreen}
           aria-label="Fit timeline"
           title="Fit the whole timeline"
