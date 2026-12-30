@@ -1,18 +1,27 @@
+import { stepPreviewRate } from './lib/playback'
 import { canDeleteFromButton } from './lib/shortcuts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Header } from './components/Header'
+import { RecoveryDialog } from './components/RecoveryDialog'
 import { Inspector } from './components/Inspector'
 import { MediaBin } from './components/MediaBin'
 import { Preview } from './components/Preview'
 import { Icon } from './components/Icon'
 import { ShortcutsModal } from './components/ShortcutsModal'
 import { StatusToast } from './components/StatusToast'
+import { UpdateNotice } from './components/UpdateNotice'
 import { Timeline, type TimelineHandle } from './components/Timeline'
+import { UndoHistoryPanel } from './components/UndoHistoryPanel'
+import { listRecoveryEntries, markSessionActive, markSessionClean, wasUncleanShutdown, type RecoveryEntry } from './lib/recovery'
 import { useLayoutMode } from './lib/useLayoutMode'
+import { loadEngineCore } from './engine/core'
 import { useProjectStore } from './store/projectStore'
 
 export default function App() {
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [recoveryOffer, setRecoveryOffer] = useState<RecoveryEntry | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [undoHistoryOpen, setUndoHistoryOpen] = useState(false)
   const [mobileSheet, setMobileSheet] = useState<'media' | 'inspector' | null>(null)
   const layoutMode = useLayoutMode()
   const phone = layoutMode === 'phone'
@@ -36,6 +45,8 @@ export default function App() {
   const jumpToNextMarker = useProjectStore((state) => state.jumpToNextMarker)
   const jumpToEditPoint = useProjectStore((state) => state.jumpToEditPoint)
   const togglePlay = useProjectStore((state) => state.togglePlay)
+  const previewRate = useProjectStore((state) => state.previewRate)
+  const setPreviewRate = useProjectStore((state) => state.setPreviewRate)
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
   const shuttleBackward = useProjectStore((state) => state.shuttleBackward)
@@ -44,8 +55,21 @@ export default function App() {
   const stepFrame = useProjectStore((state) => state.stepFrame)
 
   useEffect(() => {
-    void hydrate()
+    void hydrate().then(async () => {
+      if (wasUncleanShutdown()) {
+        const entries = await listRecoveryEntries()
+        if (entries[0]) setRecoveryOffer(entries[0])
+      }
+      markSessionActive()
+    })
+    const onHide = () => markSessionClean()
+    window.addEventListener('pagehide', onHide)
+    return () => window.removeEventListener('pagehide', onHide)
   }, [hydrate])
+
+  useEffect(() => {
+    void loadEngineCore()
+  }, [])
 
   useLayoutEffect(() => {
     if (!phone) {
@@ -66,7 +90,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey) return
+      if (event.defaultPrevented || event.isComposing) return
       const helpKey = event.key === '?' || (event.shiftKey && event.key === '/')
       if (event.repeat && (helpKey || event.code === 'Space' || ['j', 'l'].includes(event.key.toLowerCase()))) {
         if (event.target === document.body) event.preventDefault()
@@ -98,6 +122,16 @@ export default function App() {
         }
         return
       }
+      if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'c') {
+        event.preventDefault()
+        useProjectStore.getState().copyAttributes()
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === 'v') {
+        event.preventDefault()
+        useProjectStore.getState().pasteAttributes()
+        return
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
         event.preventDefault()
         copySelected()
@@ -120,6 +154,34 @@ export default function App() {
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
+      if (event.key.toLowerCase() === 'b') {
+        event.preventDefault()
+        const tool = useProjectStore.getState().tool
+        useProjectStore.getState().setTool(tool === 'blade' ? 'select' : 'blade')
+        return
+      }
+      if ((event.key.toLowerCase() === 'a' || event.key === 'Escape') && useProjectStore.getState().tool !== 'select') {
+        event.preventDefault()
+        useProjectStore.getState().setTool('select')
+        return
+      }
+      if (event.key.toLowerCase() === 'i') {
+        event.preventDefault()
+        useProjectStore.getState().markIn()
+        return
+      }
+      if (event.key.toLowerCase() === 'o') {
+        event.preventDefault()
+        useProjectStore.getState().markOut()
+        return
+      }
+
+      if (event.shiftKey && (event.key === '<' || event.key === '>' || event.key === ',' || event.key === '.')) {
+        event.preventDefault()
+        const direction = event.key === '>' || event.key === '.' ? 1 : -1
+        setPreviewRate(stepPreviewRate(previewRate, direction))
+        return
+      }
       if (event.key === '=' || event.key === '+' || event.key === '-') {
         event.preventDefault()
         timelineRef.current?.zoomAtPlayhead(event.key === '-' ? -1 : 1)
@@ -205,7 +267,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [addMarker, copySelected, deleteMarker, deleteSelected, duplicateSelected, jumpToEditPoint, jumpToNextMarker, jumpToPrevMarker, mobileSheet, pasteClipboard, pausePlayback, phone, redo, selectedMarkerId, showShortcuts, shuttleBackward, shuttleForward, stepFrame, togglePlay, undo])
+  }, [addMarker, copySelected, deleteMarker, deleteSelected, duplicateSelected, jumpToEditPoint, jumpToNextMarker, jumpToPrevMarker, mobileSheet, pasteClipboard, pausePlayback, phone, previewRate, redo, selectedMarkerId, setPreviewRate, showShortcuts, shuttleBackward, shuttleForward, stepFrame, togglePlay, undo])
 
   if (!hydrated) {
     return (
@@ -217,7 +279,7 @@ export default function App() {
 
   return (
     <div className="app-shell" data-testid="app-shell" data-layout={layoutMode}>
-      <Header phone={phone} />
+      <Header phone={phone} onShowHistory={() => setHistoryOpen(true)} onShowUndoHistory={() => setUndoHistoryOpen(true)} />
       <div className="workspace">
         {phone ? null : <MediaBin searchRef={mediaSearchRef} />}
         <Preview />
@@ -256,7 +318,7 @@ export default function App() {
             aria-label="Properties"
             tabIndex={-1}
           >
-            <Inspector onClose={() => setMobileSheet(null)} />
+            <Inspector onClose={() => setMobileSheet(null)} onShowUndoHistory={() => setUndoHistoryOpen(true)} />
           </div>
           <nav className="mobile-dock" data-testid="mobile-dock" aria-label="Editor panels">
             <button
@@ -289,7 +351,15 @@ export default function App() {
         </>
       ) : null}
       <StatusToast />
+      <UpdateNotice />
       <ShortcutsModal open={showShortcuts} onClose={() => setShowShortcuts(false)} />
+      <UndoHistoryPanel open={undoHistoryOpen} onClose={() => setUndoHistoryOpen(false)} />
+      <RecoveryDialog
+        offer={recoveryOffer}
+        historyOpen={historyOpen}
+        onCloseOffer={() => setRecoveryOffer(null)}
+        onCloseHistory={() => setHistoryOpen(false)}
+      />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as demo from '../lib/demo'
 import * as idb from '../lib/idb'
 import * as media from '../lib/media'
-import { loadProjectSnapshot } from '../lib/persist'
+import { loadProjectSnapshot, saveProjectSnapshot } from '../lib/persist'
 import * as wav from '../lib/wav'
 import { DEFAULT_TRACKS, selectInspectorClip, useProjectStore } from './projectStore'
 import { MIN_CLIP_DURATION, type MediaAsset, type TimelineClip } from '../types'
@@ -169,8 +169,11 @@ describe('projectStore', () => {
     expect(updated.start).toBe(0)
     expect(updated.trimOut).toBe(5)
     expect(updated.duration).toBeCloseTo(updated.trimOut - updated.trimIn, 5)
-    expect(updated.volume).toBe(1)
+    expect(updated.volume).toBe(2)
     expect(updated.opacity).toBe(0)
+
+    useProjectStore.getState().updateClip('clip_1', { volume: 9 })
+    expect(useProjectStore.getState().clips[0].volume).toBe(4)
 
     useProjectStore.getState().updateClip('clip_1', {
       start: Number.NaN,
@@ -319,6 +322,55 @@ it('keeps the out point when editing only the in point of a split clip', () => {
   expect(useProjectStore.getState().clips[0]).toMatchObject({ trimIn: 2, trimOut: 3 })
 })
 
+it('solos and mutes tracks and restores them with undo', () => {
+  seedStore([sampleVideoAsset], [sampleVideoClip])
+  useProjectStore.getState().toggleTrackSolo('track_video')
+  expect(useProjectStore.getState().tracks.find((track) => track.id === 'track_video')?.solo).toBe(true)
+  useProjectStore.getState().toggleTrackMute('track_audio')
+  expect(useProjectStore.getState().tracks.find((track) => track.id === 'track_audio')?.muted).toBe(true)
+  useProjectStore.getState().undo()
+  expect(useProjectStore.getState().tracks.find((track) => track.id === 'track_audio')?.muted).toBeFalsy()
+  useProjectStore.getState().undo()
+  expect(useProjectStore.getState().tracks.find((track) => track.id === 'track_video')?.solo).toBeFalsy()
+  useProjectStore.getState().toggleTrackSolo('track_audio', true)
+  expect(useProjectStore.getState().tracks.filter((track) => track.solo).map((track) => track.id)).toEqual(['track_audio'])
+})
+
+it('keeps channel mapping through split, paste, and undo', () => {
+  seedStore([sampleVideoAsset], [{ ...sampleVideoClip, channels: 'left' }], 2)
+  useProjectStore.getState().splitSelected()
+  expect(useProjectStore.getState().clips.every((clip) => clip.channels === 'left')).toBe(true)
+  useProjectStore.getState().copySelected()
+  useProjectStore.getState().pasteClipboard()
+  expect(useProjectStore.getState().clips.filter((clip) => clip.channels === 'left').length).toBeGreaterThan(1)
+  useProjectStore.getState().undo()
+  useProjectStore.getState().updateClip('clip_1', { channels: 'swap' })
+  expect(useProjectStore.getState().clips.find((clip) => clip.id === 'clip_1')?.channels).toBe('swap')
+  useProjectStore.getState().undo()
+  expect(useProjectStore.getState().clips.find((clip) => clip.id === 'clip_1')?.channels).toBe('left')
+})
+
+it('keeps preview rate when starting playback and ignores unknown rates', () => {
+  seedStore([sampleVideoAsset], [sampleVideoClip])
+  useProjectStore.getState().setPreviewRate(1.5)
+  expect(useProjectStore.getState().previewRate).toBe(1.5)
+  useProjectStore.getState().togglePlay()
+  expect(useProjectStore.getState()).toMatchObject({ playing: true, playbackRate: 1.5, previewRate: 1.5 })
+  useProjectStore.getState().togglePlay()
+  expect(useProjectStore.getState().playing).toBe(false)
+  useProjectStore.getState().setPreviewRate(3)
+  expect(useProjectStore.getState().previewRate).toBe(1.5)
+})
+
+it('toggles loop playback without changing the timeline', () => {
+  seedStore([sampleVideoAsset], [sampleVideoClip])
+  expect(useProjectStore.getState().loopPlayback).toBe(false)
+  useProjectStore.getState().toggleLoop()
+  expect(useProjectStore.getState().loopPlayback).toBe(true)
+  useProjectStore.getState().toggleLoop()
+  expect(useProjectStore.getState().loopPlayback).toBe(false)
+})
+
 it('wraps playback only at the endpoints, not at adjacent scrub steps', () => {
   seedStore([sampleVideoAsset], [sampleVideoClip], 4.99)
   const { togglePlay, shuttleForward, shuttleBackward, setPlayhead } = useProjectStore.getState()
@@ -336,6 +388,34 @@ it('wraps playback only at the endpoints, not at adjacent scrub steps', () => {
   expect(useProjectStore.getState().playhead).toBe(0.01)
 })
 
+it('saves manual zoom without adding undo history and restores it', async () => {
+  seedStore([sampleVideoAsset], [sampleVideoClip])
+  const before = useProjectStore.getState().past.length
+  useProjectStore.getState().setZoomMode('manual')
+  useProjectStore.getState().setPxPerSecond(160, 20)
+  expect(useProjectStore.getState().past).toHaveLength(before)
+  expect(loadProjectSnapshot()).toMatchObject({ pxPerSecond: 160, zoomMode: 'manual' })
+
+  const saved = loadProjectSnapshot()
+  expect(saved?.pxPerSecond).toBe(160)
+  expect(saved?.zoomMode).toBe('manual')
+})
+
+it('loads older projects without zoom fields', () => {
+  saveProjectSnapshot({
+    version: 1,
+    projectName: 'Old',
+    width: 1280,
+    height: 720,
+    assets: [],
+    clips: [],
+    tracks: DEFAULT_TRACKS,
+  })
+  const saved = loadProjectSnapshot()
+  expect(saved?.pxPerSecond).toBeUndefined()
+  expect(saved?.zoomMode).toBeUndefined()
+})
+
 it('allows long timeline fit scales and respects both zoom bounds', () => {
   const { setPxPerSecond } = useProjectStore.getState()
   const minimum = 200 / 125
@@ -343,8 +423,8 @@ it('allows long timeline fit scales and respects both zoom bounds', () => {
   expect(useProjectStore.getState().pxPerSecond).toBe(8.8)
   setPxPerSecond(0, minimum)
   expect(useProjectStore.getState().pxPerSecond).toBe(minimum)
-  setPxPerSecond(300, minimum)
-  expect(useProjectStore.getState().pxPerSecond).toBe(240)
+  setPxPerSecond(900, minimum)
+  expect(useProjectStore.getState().pxPerSecond).toBe(720)
   setPxPerSecond(80)
 })
 
@@ -645,4 +725,47 @@ it('keeps the Inspector inside the range after Ctrl-clicks and stale primary IDs
   selectClip(sampleVideoClip.id, 'toggle')
   expect(read().selectedClipId).toBeNull()
   expect(selectInspectorClip(read())).toBeUndefined()
+})
+
+it('keeps markers reachable after the timeline gets shorter', () => {
+  seedStore([sampleVideoAsset], [{ ...sampleVideoClip, duration: 5, trimOut: 5 }])
+  const read = useProjectStore.getState
+  read().setPlayhead(5)
+  read().addMarker(5)
+  const marker = read().markers[0]
+  expect(marker.time).toBe(5)
+  read().trimClip(sampleVideoClip.id, 'end', 3)
+  expect(read().duration()).toBe(3)
+  expect(read().markers[0].time).toBe(5)
+  expect(read().seekLimit()).toBe(5)
+  read().setPlayhead(0)
+  read().jumpToNextMarker()
+  expect(read().playhead).toBe(5)
+  expect(read().selectedMarkerId).toBe(marker.id)
+  read().jumpToEditPoint(1)
+  expect(read().playhead).toBe(5)
+})
+
+it('groups consecutive Inspector edits of the same field into one undo step', () => {
+  seedStore([sampleVideoAsset], [sampleVideoClip])
+  const read = useProjectStore.getState
+  const session = Symbol()
+  read().updateClip(sampleVideoClip.id, { start: 0.1 }, session)
+  read().updateClip(sampleVideoClip.id, { start: 0.4 }, session)
+  read().updateClip(sampleVideoClip.id, { start: 1.2 }, session)
+  expect(read().past).toHaveLength(1)
+  expect(read().clips[0].start).toBe(1.2)
+  read().undo()
+  expect(read().clips[0].start).toBe(0)
+
+  const fadeSession = Symbol()
+  read().updateClip(sampleVideoClip.id, { fadeIn: 0.2 }, fadeSession)
+  read().updateClip(sampleVideoClip.id, { fadeIn: 0.8 }, fadeSession)
+  expect(read().past).toHaveLength(1)
+  read().addTextOverlay()
+  expect(read().past.length).toBeGreaterThan(1)
+  read().undo()
+  expect(read().clips).toHaveLength(1)
+  read().undo()
+  expect(read().clips[0].fadeIn ?? 0).toBe(0)
 })

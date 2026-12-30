@@ -50,6 +50,24 @@ describe('Preview transport accessibility', () => {
     expect(htmlAt725).toContain('aria-valuetext="00:00:07:08"')
   })
 
+  it('shows the preview speed menu with the chosen rate', () => {
+    useProjectStore.setState({ previewRate: 0.5, playing: false, playbackRate: 1 })
+    const html = renderToStaticMarkup(<Preview />)
+    expect(html).toContain('data-testid="preview-rate"')
+    expect(html).toContain('value="0.5"')
+    expect(html).toContain('0.5×')
+  })
+
+  it('exposes the loop toggle as a pressed button', () => {
+    useProjectStore.setState({ loopPlayback: false })
+    expect(renderToStaticMarkup(<Preview />)).toContain('aria-pressed="false"')
+    useProjectStore.setState({ loopPlayback: true })
+    const html = renderToStaticMarkup(<Preview />)
+    expect(html).toContain('data-testid="loop-toggle"')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('aria-label="Disable loop playback"')
+  })
+
   it('announces volume as a percentage or Muted on the volume slider', () => {
     useProjectStore.setState({ volume: 0.75, muted: false })
     const htmlUnmuted = renderToStaticMarkup(<Preview />)

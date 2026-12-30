@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
+import { exportAudioOnly, type AudioExportFormat } from '../lib/exportAudioOnly'
+import { estimateAnimationBytes, exportAnimatedGif, exportAnimatedWebp } from '../lib/exportAnimation'
+import { downloadPngSequence } from '../lib/exportImageSequence'
 import { downloadBlob, exportCurrentFrame, exportTimeline, type FrameFormat } from '../lib/exportTimeline'
+import { defaultExportFileName, formatByteSize, QUALITY_BITRATES, resolveExportSize, sanitizeExportFileName, type ExportSettings } from '../lib/exportSettings'
+import { extensionForMime, pickRecorderMimeType } from '../lib/mime'
 import { useProjectStore } from '../store/projectStore'
-import { ASPECT_PRESETS } from '../types'
+import { ASPECT_PRESETS, PROJECT_FRAME_RATES } from '../types'
+import { ExportDialog } from './ExportDialog'
 import { Icon } from './Icon'
 
-export function Header({ phone }: { phone: boolean }) {
+export function Header({ phone, onShowHistory, onShowUndoHistory }: { phone: boolean; onShowHistory?: () => void; onShowUndoHistory?: () => void }) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [exportDialogOpen, setExportDialogOpen] = useState(false)
+  const [animationEstimates, setAnimationEstimates] = useState<{ gif: number | null; webp: number | null }>({ gif: null, webp: null })
   const menuContainerRef = useRef<HTMLDivElement>(null)
   const exportButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -17,7 +25,12 @@ export function Header({ phone }: { phone: boolean }) {
   const playhead = useProjectStore((state) => state.playhead)
   const volume = useProjectStore((state) => state.volume)
   const muted = useProjectStore((state) => state.muted)
+  const tracks = useProjectStore((state) => state.tracks)
   const duration = useProjectStore((state) => state.duration)
+  const frameRate = useProjectStore((state) => state.frameRate)
+  const inPoint = useProjectStore((state) => state.inPoint)
+  const outPoint = useProjectStore((state) => state.outPoint)
+  const setFrameRate = useProjectStore((state) => state.setFrameRate)
   const exportProgress = useProjectStore((state) => state.exportProgress)
   const busyLabel = useProjectStore((state) => state.busyLabel)
   const setPlaying = useProjectStore((state) => state.setPlaying)
@@ -86,8 +99,9 @@ export function Header({ phone }: { phone: boolean }) {
     }
   }
 
-  const onExport = async () => {
+  const onExport = async (settings?: ExportSettings) => {
     setExportMenuOpen(false)
+    setExportDialogOpen(false)
     if (clips.length === 0) {
       setStatusMessage('Add clips to the timeline before exporting.')
       return
@@ -96,20 +110,176 @@ export function Header({ phone }: { phone: boolean }) {
     setBusyLabel('Exporting locally…')
     setExportProgress(0)
     try {
+      const rangeStart = inPoint ?? 0
+      const rangeEnd = outPoint ?? duration()
+      const size = settings
+        ? resolveExportSize(settings.resolution, width, height)
+        : { width, height }
+      const mimeType = pickRecorderMimeType()
       const result = await exportTimeline({
         clips,
         assets,
-        width,
-        height,
-        duration: duration(),
+        width: size.width,
+        height: size.height,
+        duration: Math.max(0.1, rangeEnd - rangeStart),
+        startTime: rangeStart,
+        frameRate: settings?.frameRate ?? frameRate,
         volume,
         muted,
+        tracks,
+        videoBitsPerSecond: settings ? QUALITY_BITRATES[settings.quality] : undefined,
+        fileName: settings ? sanitizeExportFileName(settings.fileName, extensionForMime(mimeType || 'video/webm')) : undefined,
         onProgress: setExportProgress,
       })
       downloadBlob(result.blob, result.filename)
       setStatusMessage(`Exported ${result.filename}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Export failed'
+      setStatusMessage(message)
+    } finally {
+      setBusyLabel(null)
+      setExportProgress(null)
+    }
+  }
+
+  const onExportAudio = async (format: AudioExportFormat) => {
+    setExportMenuOpen(false)
+    if (clips.length === 0) {
+      setStatusMessage('Add clips to the timeline before exporting audio.')
+      return
+    }
+    setPlaying(false)
+    setBusyLabel('Exporting audio locally…')
+    setExportProgress(0)
+    try {
+      const rangeStart = inPoint ?? 0
+      const rangeEnd = outPoint ?? duration()
+      const result = await exportAudioOnly({
+        clips,
+        assets,
+        tracks,
+        duration: Math.max(0.1, rangeEnd - rangeStart),
+        startTime: rangeStart,
+        volume,
+        muted,
+        format,
+        fileName: defaultExportFileName(projectName),
+        onProgress: setExportProgress,
+      })
+      downloadBlob(result.blob, result.filename)
+      setStatusMessage(`Exported ${result.filename}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Audio export failed'
+      setStatusMessage(message)
+    } finally {
+      setBusyLabel(null)
+      setExportProgress(null)
+    }
+  }
+
+  const animationSizeLabel = (kind: 'gif' | 'webp') => {
+    const bytes = animationEstimates[kind]
+    return bytes ? 'About ' + formatByteSize(bytes) + '.' : 'Estimating size…'
+  }
+
+  useEffect(() => {
+    if (!exportMenuOpen || clips.length === 0) return
+    let cancelled = false
+    setAnimationEstimates({ gif: null, webp: null })
+    const rangeStart = inPoint ?? 0
+    const options = {
+      clips,
+      assets,
+      tracks,
+      width,
+      height,
+      startTime: rangeStart,
+      duration: Math.max(0.1, (outPoint ?? duration()) - rangeStart),
+      frameRate: Math.min(frameRate, 15),
+      volume,
+      muted,
+    }
+    void (async () => {
+      try {
+        const gif = await estimateAnimationBytes('gif', options)
+        const webp = await estimateAnimationBytes('webp', options)
+        if (!cancelled) setAnimationEstimates({ gif, webp })
+      } catch {
+        // Leave the estimate unavailable if a sample frame cannot be rendered.
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [exportMenuOpen, clips, assets, tracks, width, height, inPoint, outPoint, duration, frameRate, volume, muted])
+
+  const onExportAnimation = async (kind: 'gif' | 'webp') => {
+    setExportMenuOpen(false)
+    if (clips.length === 0) {
+      setStatusMessage('Add clips to the timeline before exporting an animation.')
+      return
+    }
+    setPlaying(false)
+    setBusyLabel(kind === 'gif' ? 'Exporting GIF…' : 'Exporting WebP…')
+    setExportProgress(0)
+    try {
+      const rangeStart = inPoint ?? 0
+      const rangeEnd = outPoint ?? duration()
+      const options = {
+        clips,
+        assets,
+        tracks,
+        width,
+        height,
+        startTime: rangeStart,
+        duration: Math.max(0.1, rangeEnd - rangeStart),
+        frameRate: Math.min(frameRate, 15),
+        volume,
+        muted,
+        fileName: defaultExportFileName(projectName),
+        onProgress: setExportProgress,
+      }
+      const result = kind === 'gif' ? await exportAnimatedGif(options) : await exportAnimatedWebp(options)
+      downloadBlob(result.blob, result.filename)
+      setStatusMessage(`Exported ${result.filename}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Animation export failed'
+      setStatusMessage(message)
+    } finally {
+      setBusyLabel(null)
+      setExportProgress(null)
+    }
+  }
+
+  const onExportPngSequence = async () => {
+    setExportMenuOpen(false)
+    if (clips.length === 0) {
+      setStatusMessage('Add clips to the timeline before exporting frames.')
+      return
+    }
+    setPlaying(false)
+    setBusyLabel('Exporting PNG sequence…')
+    setExportProgress(0)
+    try {
+      const rangeStart = inPoint ?? 0
+      const rangeEnd = outPoint ?? duration()
+      const result = await downloadPngSequence({
+        clips,
+        assets,
+        tracks,
+        width,
+        height,
+        startTime: rangeStart,
+        duration: Math.max(0.1, rangeEnd - rangeStart),
+        frameRate,
+        volume,
+        muted,
+        filePrefix: defaultExportFileName(projectName),
+        onProgress: setExportProgress,
+      })
+      setStatusMessage(`Exported ${result.frameCount} PNG frames as ${result.filename}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'PNG sequence export failed'
       setStatusMessage(message)
     } finally {
       setBusyLabel(null)
@@ -135,6 +305,7 @@ export function Header({ phone }: { phone: boolean }) {
         height,
         volume,
         muted,
+        tracks,
         format,
       })
       downloadBlob(result.blob, result.filename)
@@ -180,6 +351,30 @@ export function Header({ phone }: { phone: boolean }) {
             </option>
           ))}
         </select>
+        <select
+          id="project-fps"
+          name="project-fps"
+          className="preset-select"
+          data-testid="project-fps"
+          aria-label="Project frame rate"
+          value={String(frameRate)}
+          disabled={exporting}
+          onChange={(event) => setFrameRate(Number(event.target.value))}
+        >
+          {PROJECT_FRAME_RATES.map((rate) => (
+            <option key={rate} value={rate}>{rate} fps</option>
+          ))}
+        </select>
+        {onShowUndoHistory ? (
+          <button type="button" className="btn btn-quiet" data-testid="undo-history" onClick={onShowUndoHistory}>
+            Edits
+          </button>
+        ) : null}
+        {onShowHistory ? (
+          <button type="button" className="btn btn-quiet" data-testid="version-history" onClick={onShowHistory}>
+            History
+          </button>
+        ) : null}
         <div className="export-menu-wrapper" ref={menuContainerRef}>
           <button
             ref={exportButtonRef}
@@ -209,11 +404,74 @@ export function Header({ phone }: { phone: boolean }) {
                 className="export-menu-item"
                 role="menuitem"
                 data-testid="export-video-option"
-                onClick={() => void onExport()}
+                onClick={() => {
+                  setExportMenuOpen(false)
+                  setExportDialogOpen(true)
+                }}
               >
                 <span className="export-menu-title">Export video</span>
                 <span className="export-menu-hint">
-                  Full timeline as WebM or MP4
+                  Full timeline as WebM or MP4. Track mute and solo match preview.
+                </span>
+              </button>
+              <button
+                type="button"
+                className="export-menu-item"
+                role="menuitem"
+                data-testid="export-audio-wav-option"
+                onClick={() => void onExportAudio('wav')}
+              >
+                <span className="export-menu-title">Export audio WAV</span>
+                <span className="export-menu-hint">
+                  Mixed timeline soundtrack with clip volumes and muted tracks.
+                </span>
+              </button>
+              <button
+                type="button"
+                className="export-menu-item"
+                role="menuitem"
+                data-testid="export-audio-compressed-option"
+                onClick={() => void onExportAudio('compressed')}
+              >
+                <span className="export-menu-title">Export compressed audio</span>
+                <span className="export-menu-hint">
+                  Opus, M4A or MP3 when this browser can encode it. Otherwise WAV.
+                </span>
+              </button>
+              <button
+                type="button"
+                className="export-menu-item"
+                role="menuitem"
+                data-testid="export-gif-option"
+                onClick={() => void onExportAnimation('gif')}
+              >
+                <span className="export-menu-title">Animated GIF</span>
+                <span className="export-menu-hint">
+                  Local looping GIF of the marked range, up to 15 fps. {animationSizeLabel('gif')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="export-menu-item"
+                role="menuitem"
+                data-testid="export-webp-option"
+                onClick={() => void onExportAnimation('webp')}
+              >
+                <span className="export-menu-title">Animated WebP</span>
+                <span className="export-menu-hint">
+                  Smaller animation when this browser can encode WebP frames. {animationSizeLabel('webp')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="export-menu-item"
+                role="menuitem"
+                data-testid="export-png-sequence-option"
+                onClick={() => void onExportPngSequence()}
+              >
+                <span className="export-menu-title">PNG image sequence</span>
+                <span className="export-menu-hint">
+                  Numbered frames for the marked range, packed as a ZIP.
                 </span>
               </button>
               <div className="export-menu-divider" role="separator" />
@@ -254,6 +512,15 @@ export function Header({ phone }: { phone: boolean }) {
           ) : null}
         </div>
       </div>
+      <ExportDialog
+        open={exportDialogOpen}
+        projectName={projectName}
+        projectWidth={width}
+        projectHeight={height}
+        duration={Math.max(0.1, (outPoint ?? duration()) - (inPoint ?? 0))}
+        onClose={() => setExportDialogOpen(false)}
+        onExport={(settings) => void onExport(settings)}
+      />
     </header>
   )
 }

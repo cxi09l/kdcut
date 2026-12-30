@@ -11,8 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      registerType: 'prompt',
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'sample-demo.webm'],
       manifest: {
         name: 'KDCut',
         short_name: 'KDCut',
@@ -44,7 +44,7 @@ export default defineConfig({
       },
       workbox: {
         cacheId: 'kdcut',
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,webmanifest,woff2,webm}'],
       },
     }),
   ],

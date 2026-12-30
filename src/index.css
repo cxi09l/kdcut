@@ -279,6 +279,9 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 10px;
   background: var(--raised);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .export-menu-item {
@@ -570,7 +573,7 @@ input[type="range"]::-moz-range-thumb {
   gap: 10px;
 }
 
-.field input:not([type="range"]),
+.field input:not([type="range"]):not([type="checkbox"]),
 .field textarea {
   width: 100%;
   min-height: var(--control);
@@ -641,6 +644,41 @@ input[type="range"]::-moz-range-thumb {
 /* Long file names and media types wrap inside the narrow Inspector (#275) */
 .media-info dd {
   overflow-wrap: anywhere;
+}
+
+.recovery-screen {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 12px;
+  padding: 32px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recovery-details {
+  width: 100%;
+}
+
+.recovery-history {
+  display: grid;
+  gap: 8px;
+}
+
+.recovery-details pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 240px;
+  background: var(--panel);
+  padding: 12px;
+  border-radius: var(--radius);
 }
 
 /* Preview */
@@ -764,6 +802,69 @@ input[type="range"]::-moz-range-thumb {
 
 .transport-volume input {
   width: 90px;
+}
+
+.audio-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.audio-meter-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 28px;
+}
+
+.audio-meter-bar {
+  position: relative;
+  width: 6px;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #111;
+}
+
+.audio-meter-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(to top, #22c55e, #eab308 70%, #ef4444);
+}
+
+.audio-meter-clip {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.audio-meter-clip.on {
+  color: #ef4444;
+}
+
+.audio-meter-lufs {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.preview-rate select {
+  min-height: var(--control);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  padding: 0 6px;
+}
+
+.btn[aria-pressed="true"] {
+  background: var(--raised-hover);
+  color: var(--accent);
 }
 
 .btn.play {
@@ -960,12 +1061,34 @@ input[type="range"]::-moz-range-thumb {
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 8px;
+  overflow: hidden;
   border-right: 1px solid var(--line);
   background: var(--panel);
   color: var(--muted);
   font-size: 12px;
+}
+
+.track-label > span:not(.track-mix) {
+  flex: 1 1 auto;
+  min-width: 1.6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-mix {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.track-mix-btn {
+  min-height: 22px;
+  width: 22px;
+  padding: 0;
+  font-size: 11px;
 }
 
 .track-lane {
@@ -1006,6 +1129,15 @@ input[type="range"]::-moz-range-thumb {
 .clip:focus-visible {
   outline: 2px dashed var(--focus);
   outline-offset: 2px;
+}
+
+.clip-waveform {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.9;
 }
 
 .clip-label {
@@ -1149,6 +1281,42 @@ input[type="range"]::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
 }
 
+.update-notice {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 46;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+
+.update-notice p {
+  flex: 1 1 160px;
+}
+
+.update-notice-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.app-shell[data-layout="phone"] .update-notice {
+  /* Keep the notice off the timeline, which fills the bottom of the phone layout. */
+  top: 62px;
+  right: 10px;
+  bottom: auto;
+  left: 10px;
+  max-width: none;
+}
+
 .spinner {
   flex: none;
   width: 14px;
@@ -1177,6 +1345,39 @@ input[type="range"]::-moz-range-thumb {
   display: block;
   height: 100%;
   background: var(--accent);
+}
+
+.export-dialog-form {
+  display: grid;
+  gap: 12px;
+}
+
+.export-dialog-form select,
+.export-dialog-form input {
+  width: 100%;
+  min-height: var(--control);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  padding: 0 8px;
+}
+
+.export-estimate {
+  margin: 0;
+  color: var(--muted);
+}
+
+.export-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .export-dialog {
+    width: min(100%, 100vw - 16px);
+  }
 }
 
 /* Shortcuts dialog */
@@ -1282,7 +1483,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .app-shell[data-layout="tablet"] .track-label {
-  padding: 0 8px;
+  padding: 0 6px;
   font-size: 11px;
 }
 
@@ -1323,8 +1524,39 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .app-shell[data-layout="phone"] .transport {
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 4px;
   padding: 4px 10px 6px;
+}
+
+.app-shell[data-layout="phone"] .transport-buttons {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.app-shell[data-layout="phone"] .transport-volume {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+
+.field input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0 8px 0 0;
+  accent-color: var(--accent);
+}
+
+.field:has(input[type="checkbox"]) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.app-shell[data-layout="phone"] .preview-rate select {
+  max-width: 72px;
 }
 
 .app-shell[data-layout="phone"] .timecode {
@@ -1335,8 +1567,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .app-shell[data-layout="phone"] .speed-pill {
-  position: absolute;
-  margin-left: 86px;
+  margin-left: 6px;
 }
 
 .app-shell[data-layout="phone"] .transport-volume input {
@@ -1344,13 +1575,31 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .app-shell[data-layout="phone"] .timeline {
-  height: clamp(150px, 34dvh, 262px);
+  height: clamp(210px, 42dvh, 280px);
+}
+
+.app-shell[data-layout="phone"] .timeline-scroll {
+  overflow-y: auto;
 }
 
 .app-shell[data-layout="phone"] .track-label {
-  gap: 4px;
-  padding: 0 6px;
+  gap: 3px;
+  padding: 0 4px;
   font-size: 11px;
+}
+
+.app-shell[data-layout="phone"] .track-label .icon {
+  display: none;
+}
+
+.app-shell[data-layout="phone"] .track-mix-btn {
+  width: 18px;
+  min-height: 18px;
+}
+
+.app-shell[data-layout="phone"] .track-hide-btn,
+.app-shell[data-layout="phone"] .track-remove-btn {
+  display: none;
 }
 
 .mobile-sheet {
@@ -1476,7 +1725,7 @@ input[type="range"]::-moz-range-thumb {
     width: 36px;
   }
 
-  .field input:not([type="range"]),
+  .field input:not([type="range"]):not([type="checkbox"]),
   .field textarea {
     /* iOS zooms the page when a focused field is smaller than 16px. */
     font-size: 16px;
@@ -1491,9 +1740,82 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .clip-fade-handle {
-    width: 18px;
-    height: 18px;
+    /* Sit along the bottom edge so the touch-sized handles do not cover the clip label. */
+    top: auto;
+    bottom: 1px;
+    width: 14px;
+    height: 14px;
   }
+
+  .clip.narrow .clip-fade-handle {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.clip-context-menu {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.clip-context-menu .btn {
+  justify-content: flex-start;
+}
+
+.inout-range {
+  position: absolute;
+  top: 0;
+  height: 28px;
+  background: rgba(94, 234, 212, 0.18);
+  pointer-events: none;
+}
+
+.blade-line {
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  width: 1px;
+  background: #f97316;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.track-label.selected {
+  color: #fff;
+}
+
+.track-label.locked {
+  opacity: 0.7;
+}
+
+.asset-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.asset-edit-actions .btn {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.app-shell[data-layout="phone"] #project-fps,
+.app-shell[data-layout="phone"] [data-testid="undo-history"],
+.app-shell[data-layout="phone"] [data-testid="version-history"] {
+  display: none;
+}
+
+.app-shell[data-layout="phone"] .preset-select {
+  max-width: 92px;
 }
 
 @media (prefers-reduced-motion: reduce) {

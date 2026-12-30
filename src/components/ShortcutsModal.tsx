@@ -10,6 +10,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['J'], label: 'Rewind / shuttle backward (-1×, -2×, -4×)' },
   { keys: ['K'], label: 'Pause playback' },
   { keys: ['L'], label: 'Play / shuttle forward (1×, 2×, 4×)' },
+  { keys: ['Shift+<', 'Shift+>'], label: 'Slower / faster preview playback' },
   { keys: ['←', '→'], label: 'Step backward / forward 1 frame' },
   { keys: ['=', '+'], label: 'Zoom timeline in at playhead' },
   { keys: ['-'], label: 'Zoom timeline out at playhead' },
@@ -26,6 +27,11 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['↑', '↓'], label: 'Jump to previous / next cut or marker' },
   { keys: ['Ctrl/Cmd + Z'], label: 'Undo' },
   { keys: ['Ctrl/Cmd + Shift + Z', 'Ctrl + Y'], label: 'Redo' },
+  { keys: ['B'], label: 'Blade tool: click a clip to split it' },
+  { keys: ['A', 'Esc'], label: 'Return to the select tool' },
+  { keys: ['I', 'O'], label: 'Mark timeline in / out' },
+  { keys: ['Ctrl/Cmd + Alt + C'], label: 'Copy clip attributes' },
+  { keys: ['Ctrl/Cmd + Alt + V'], label: 'Paste clip attributes' },
   { keys: ['?'], label: 'Toggle this shortcuts help modal' },
 ]
 

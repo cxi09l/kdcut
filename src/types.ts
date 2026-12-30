@@ -1,6 +1,7 @@
 export type MediaKind = 'video' | 'audio' | 'image'
 export type ClipKind = 'video' | 'audio' | 'image' | 'text' | 'generated'
 export type TrackKind = 'video' | 'text' | 'audio'
+export type FitMode = 'fit' | 'fill'
 
 export interface MediaAsset {
   id: string
@@ -10,6 +11,7 @@ export interface MediaAsset {
   duration: number
   width?: number
   height?: number
+  channelCount?: number
   objectUrl: string
   size: number
 }
@@ -18,6 +20,19 @@ export interface Track {
   id: string
   kind: TrackKind
   name: string
+  muted?: boolean
+  solo?: boolean
+  locked?: boolean
+  hidden?: boolean
+  eq?: { low: number; mid: number; high: number }
+  compressor?: {
+    enabled: boolean
+    threshold: number
+    ratio: number
+    attack: number
+    release: number
+    makeup: number
+  }
 }
 
 export interface TimelineMarker {
@@ -25,6 +40,13 @@ export interface TimelineMarker {
   time: number
   label: string
   color: string
+}
+
+export interface ClipCrop {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 export interface TimelineClip {
@@ -38,6 +60,7 @@ export interface TimelineClip {
   trimIn: number
   trimOut: number
   volume: number
+  channels?: 'stereo' | 'mono' | 'left' | 'right' | 'swap'
   opacity: number
   fadeInRange?: [number, number]
   fadeOutRange?: [number, number]
@@ -50,7 +73,32 @@ export interface TimelineClip {
   labelColor?: string
   x?: number
   y?: number
+  scale?: number
+  rotation?: number
+  crop?: ClipCrop
+  fit?: FitMode
+  reversed?: boolean
+  /** Playback speed multiplier. Timeline duration is the source span divided by this value. */
+  speed?: number
+  /** Keep audio pitch natural when speed is not 1. Defaults to true. */
+  preservePitch?: boolean
+  eq?: { low: number; mid: number; high: number }
+  compressor?: {
+    enabled: boolean
+    threshold: number
+    ratio: number
+    attack: number
+    release: number
+    makeup: number
+  }
+  /** When true, a video clip does not play its own audio (after detach). */
+  muteEmbeddedAudio?: boolean
+  linkGroupId?: string
 }
+
+export const PROJECT_FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60] as const
+export type ProjectFrameRate = (typeof PROJECT_FRAME_RATES)[number]
+export const DEFAULT_FRAME_RATE: ProjectFrameRate = 30
 
 export interface ProjectSnapshot {
   version: 1
@@ -61,6 +109,13 @@ export interface ProjectSnapshot {
   clips: TimelineClip[]
   tracks: Track[]
   markers?: TimelineMarker[]
+  pxPerSecond?: number
+  zoomMode?: 'fit' | 'manual'
+  timelineScrollLeft?: number
+  frameRate?: number
+  inPoint?: number | null
+  outPoint?: number | null
+  ripple?: boolean
 }
 
 export interface AspectPreset {
@@ -82,3 +137,4 @@ export const PROJECT_WIDTH = 1280
 export const PROJECT_HEIGHT = 720
 export const DEFAULT_IMAGE_DURATION = 5
 export const MIN_CLIP_DURATION = 0.1
+export const DEFAULT_FREEZE_DURATION = 2
