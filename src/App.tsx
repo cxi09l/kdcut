@@ -34,6 +34,7 @@ export default function App() {
   const addMarker = useProjectStore((state) => state.addMarker)
   const jumpToPrevMarker = useProjectStore((state) => state.jumpToPrevMarker)
   const jumpToNextMarker = useProjectStore((state) => state.jumpToNextMarker)
+  const jumpToEditPoint = useProjectStore((state) => state.jumpToEditPoint)
   const togglePlay = useProjectStore((state) => state.togglePlay)
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)
@@ -182,6 +183,16 @@ export default function App() {
         stepFrame(1)
         return
       }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        jumpToEditPoint(1)
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        jumpToEditPoint(-1)
+        return
+      }
       if (event.key === 'Delete' || event.key === 'Backspace') {
         if (tag === 'BUTTON' && (!target || !canDeleteFromButton(target))) return
         event.preventDefault()
@@ -194,7 +205,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [addMarker, copySelected, deleteMarker, deleteSelected, duplicateSelected, jumpToNextMarker, jumpToPrevMarker, mobileSheet, pasteClipboard, pausePlayback, phone, redo, selectedMarkerId, showShortcuts, shuttleBackward, shuttleForward, stepFrame, togglePlay, undo])
+  }, [addMarker, copySelected, deleteMarker, deleteSelected, duplicateSelected, jumpToEditPoint, jumpToNextMarker, jumpToPrevMarker, mobileSheet, pasteClipboard, pausePlayback, phone, redo, selectedMarkerId, showShortcuts, shuttleBackward, shuttleForward, stepFrame, togglePlay, undo])
 
   if (!hydrated) {
     return (
