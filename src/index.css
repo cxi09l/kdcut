@@ -989,6 +989,9 @@ input[type="range"]::-moz-range-thumb {
   white-space: nowrap;
   cursor: grab;
   touch-action: none;
+  /* Two clips that sit next to each other must not run together, so each one carries a 1 px
+   * inner edge at both ends (#296). It stays inside the clip, so the widths do not change. */
+  box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.45), inset -1px 0 0 rgba(0, 0, 0, 0.45);
 }
 
 .clip:active {
