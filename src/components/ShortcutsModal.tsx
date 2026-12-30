@@ -23,6 +23,7 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['Esc'], label: 'Clear media search, then return to timeline' },
   { keys: ['M'], label: 'Add marker at playhead' },
   { keys: ['[', ']'], label: 'Jump to previous / next marker' },
+  { keys: ['↑', '↓'], label: 'Jump to previous / next cut or marker' },
   { keys: ['Ctrl/Cmd + Z'], label: 'Undo' },
   { keys: ['Ctrl/Cmd + Shift + Z', 'Ctrl + Y'], label: 'Redo' },
   { keys: ['?'], label: 'Toggle this shortcuts help modal' },
