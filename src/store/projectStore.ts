@@ -9,6 +9,7 @@ import {
   rehydrateAssets,
   saveProjectSnapshot,
 } from '../lib/persist'
+import { nextEditPoint } from '../lib/editPoints'
 import { clamp, snapTime } from '../lib/time'
 import { generateToneWav } from '../lib/wav'
 import { clearMediaBlobs, deleteMediaBlob } from '../lib/idb'
@@ -144,6 +145,7 @@ interface EditorState {
   deleteMarker: (id: string) => void
   jumpToPrevMarker: () => void
   jumpToNextMarker: () => void
+  jumpToEditPoint: (direction: 1 | -1) => void
   importFiles: (files: FileList | File[]) => Promise<void>
   addAssetToTimeline: (assetId: string) => void
   addTextOverlay: () => void
@@ -415,6 +417,20 @@ export const useProjectStore = create<EditorState>((set, get) => ({
       .find((marker) => marker.time < playhead - 0.01)
     if (!prev) return
     set({ playing: false, playbackRate: 1, playhead: prev.time, selectedMarkerId: prev.id, selectedClipId: null, selectedClipIds: [] })
+  },
+
+  jumpToEditPoint: (direction) => {
+    const { clips, markers, playhead, duration } = get()
+    const target = nextEditPoint(playhead, clips, markers, direction)
+    if (target === null) return
+    set({
+      playing: false,
+      playbackRate: 1,
+      playhead: clamp(target, 0, duration()),
+      selectedMarkerId: null,
+      selectedClipId: null,
+      selectedClipIds: [],
+    })
   },
 
   jumpToNextMarker: () => {
